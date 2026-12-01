@@ -1,0 +1,155 @@
+import {
+  obtenerMedicos,
+  consultarDisponibilidad,
+  agendarTurno,
+  listarTurnos,
+  cancelarTurno
+} from './api.js';
+
+const selectMedico = document.getElementById('select-medico');
+const inputFecha = document.getElementById('input-fecha');
+const contenedorHorarios = document.getElementById('contenedor-horarios');
+const inputHoraSeleccionada = document.getElementById('hora-seleccionada');
+const formTurno = document.getElementById('form-turno');
+const alertaEstado = document.getElementById('alerta-estado');
+const tablaBody = document.getElementById('tabla-turnos-body');
+
+function mostrarAlerta(mensaje, tipo = 'exito') {
+  alertaEstado.textContent = mensaje;
+  alertaEstado.className = `alerta ${tipo}`;
+}
+
+function ocultarAlerta() {
+  alertaEstado.className = 'alerta oculto';
+}
+
+async function cargarMedicosIniciales() {
+  try {
+    const medicos = await obtenerMedicos();
+    medicos.forEach(m => {
+      const option = document.createElement('option');
+      option.value = m.id_medico;
+      option.textContent = `${m.nombre} — ${m.especialidad} (Cons. ${m.consultorio})`;
+      selectMedico.appendChild(option);
+    });
+  } catch (error) {
+    mostrarAlerta(`No se pudo cargar la lista de médicos: ${error.message}`, 'error');
+  }
+}
+
+async function actualizarGrillaHorarios() {
+  const idMedico = selectMedico.value;
+  const fecha = inputFecha.value;
+  inputHoraSeleccionada.value = '';
+
+  if (!idMedico || !fecha) {
+    contenedorHorarios.innerHTML = '<span class="texto-ayuda">Seleccione médico y fecha para ver horarios.</span>';
+    return;
+  }
+
+  try {
+    const franjas = await consultarDisponibilidad(idMedico, fecha);
+    contenedorHorarios.innerHTML = '';
+
+    franjas.forEach(({ hora, disponible }) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-hora';
+      btn.textContent = hora;
+      btn.disabled = !disponible;
+
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.btn-hora').forEach(b => b.classList.remove('seleccionado'));
+        btn.classList.add('seleccionado');
+        inputHoraSeleccionada.value = hora;
+      });
+
+      contenedorHorarios.appendChild(btn);
+    });
+  } catch (error) {
+    mostrarAlerta(error.message, 'error');
+  }
+}
+
+async function renderizarTablaTurnos() {
+  try {
+    const turnos = await listarTurnos();
+    if (turnos.length === 0) {
+      tablaBody.innerHTML = '<tr><td colspan="5">No existen turnos registrados.</td></tr>';
+      return;
+    }
+
+    tablaBody.innerHTML = '';
+    turnos.forEach(turno => {
+      const tr = document.createElement('tr');
+      const esConfirmado = turno.estado === 'CONFIRMADO';
+
+      tr.innerHTML = `
+        <td><strong>${turno.fecha}</strong><br>${turno.hora_inicio}</td>
+        <td>${turno.nombres}<br><small>CI: ${turno.cedula}</small></td>
+        <td>${turno.medico_nombre}<br><small>${turno.especialidad}</small></td>
+        <td><span class="badge ${esConfirmado ? 'badge-confirmado' : 'badge-cancelado'}">${turno.estado}</span></td>
+        <td>
+          ${esConfirmado ? `<button class="btn-cancelar" data-id="${turno.id_turno}">Cancelar</button>` : '—'}
+        </td>
+      `;
+      tablaBody.appendChild(tr);
+    });
+
+    document.querySelectorAll('.btn-cancelar').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          await cancelarTurno(btn.dataset.id);
+          mostrarAlerta('Turno cancelado y horario liberado.', 'exito');
+          await actualizarGrillaHorarios();
+          await renderizarTablaTurnos();
+        } catch (error) {
+          mostrarAlerta(error.message, 'error');
+        }
+      });
+    });
+  } catch (error) {
+    mostrarAlerta(error.message, 'error');
+  }
+}
+
+formTurno.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  ocultarAlerta();
+
+  if (!inputHoraSeleccionada.value) {
+    mostrarAlerta('Por favor, seleccione una franja horaria disponible.', 'error');
+    return;
+  }
+
+  const payload = {
+    id_medico: selectMedico.value,
+    fecha: inputFecha.value,
+    hora_inicio: inputHoraSeleccionada.value,
+    cedula: document.getElementById('input-cedula').value,
+    nombres: document.getElementById('input-nombres').value,
+    telefono: document.getElementById('input-telefono').value,
+    motivo_consulta: document.getElementById('input-motivo').value
+  };
+
+  try {
+    await agendarTurno(payload);
+    mostrarAlerta('Turno reservado con éxito.', 'exito');
+    formTurno.reset();
+    inputHoraSeleccionada.value = '';
+    contenedorHorarios.innerHTML = '<span class="texto-ayuda">Seleccione médico y fecha para ver horarios.</span>';
+    await renderizarTablaTurnos();
+  } catch (error) {
+    mostrarAlerta(error.message, 'error');
+  }
+});
+
+// Inicialización
+const hoy = new Date().toISOString().split('T')[0];
+inputFecha.min = hoy;
+
+selectMedico.addEventListener('change', actualizarGrillaHorarios);
+inputFecha.addEventListener('change', actualizarGrillaHorarios);
+
+cargarMedicosIniciales();
+renderizarTablaTurnos();
