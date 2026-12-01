@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clínica Salud Integral — Gestión de Turnos</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container">
+      <h1>Clínica Salud Integral</h1>
+      <p>Sistema de Agendamiento de Turnos Médicos</p>
+    </div>
+  </header>
+
+  <main class="container layout-grid">
+    <!-- Panel izquierdo: Formulario de reserva -->
+    <section class="card" aria-labelledby="titulo-reserva">
+      <h2 id="titulo-reserva">Reservar Nuevo Turno</h2>
+
+      <div id="alerta-estado" class="alerta oculto" role="alert"></div>
+
+      <form id="form-turno" novalidate>
+        <div class="form-group">
+          <label for="select-medico">Especialista</label>
+          <select id="select-medico" required>
+            <option value="">Seleccione un médico...</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="input-fecha">Fecha de atención</label>
+          <input type="date" id="input-fecha" required />
+        </div>
+
+        <div class="form-group">
+          <label>Horarios disponibles</label>
+          <div id="contenedor-horarios" class="grilla-horarios">
+            <span class="texto-ayuda">Seleccione médico y fecha para ver horarios.</span>
+          </div>
+          <input type="hidden" id="hora-seleccionada" required />
+        </div>
+
+        <div class="form-group">
+          <label for="input-cedula">Cédula del paciente</label>
+          <input type="text" id="input-cedula" maxlength="10" placeholder="Ej. 1723456789" required />
+        </div>
+
+        <div class="form-group">
+          <label for="input-nombres">Nombres y apellidos</label>
+          <input type="text" id="input-nombres" placeholder="Ej. Ana María Torres" required />
+        </div>
+
+        <div class="form-group">
+          <label for="input-telefono">Teléfono de contacto</label>
+          <input type="tel" id="input-telefono" placeholder="Ej. 0991234567" required />
+        </div>
+
+        <div class="form-group">
+          <label for="input-motivo">Motivo de consulta</label>
+          <textarea id="input-motivo" rows="2" placeholder="Describa brevemente el motivo..." required></textarea>
+        </div>
+
+        <button type="submit" class="btn-primario">Confirmar Turno</button>
+      </form>
+    </section>
+
+    <!-- Panel derecho: Listado de turnos agendados -->
+    <section class="card" aria-labelledby="titulo-agenda">
+      <h2 id="titulo-agenda">Turnos Agendados</h2>
+      <div class="tabla-contenedor">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha / Hora</th>
+              <th>Paciente</th>
+              <th>Médico</th>
+              <th>Estado</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-turnos-body">
+            <tr>
+              <td colspan="5" class="texto-centro">No existen turnos registrados.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
