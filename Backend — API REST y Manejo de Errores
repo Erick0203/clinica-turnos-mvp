@@ -1,0 +1,129 @@
+const express = require('express');
+const cors = require('cors');
+
+const app = express();
+const PORT = 3000;
+
+app.use(cors());
+app.use(express.json());
+
+// Datos iniciales en memoria (en producción se conectan a PostgreSQL/MySQL)
+const medicos = [
+  { id_medico: 1, nombre: 'Dra. Camila Andrade', especialidad: 'Medicina General', consultorio: '101' },
+  { id_medico: 2, nombre: 'Dr. Mateo Villacís', especialidad: 'Pediatría', consultorio: '204' },
+  { id_medico: 3, nombre: 'Dra. Sofía Benítez', especialidad: 'Cardiología', consultorio: '302' }
+];
+
+const franjasBase = ['08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30'];
+const turnos = [];
+
+// 1. Obtener listado de médicos activos
+app.get('/api/medicos', (req, res) => {
+  res.status(200).json({ ok: true, data: medicos });
+});
+
+// 2. Consultar horarios disponibles por médico y fecha
+app.get('/api/disponibilidad', (req, res) => {
+  const { id_medico, fecha } = req.query;
+
+  if (!id_medico || !fecha) {
+    return res.status(400).json({
+      ok: false,
+      mensaje: 'Debe especificar id_medico y fecha para consultar disponibilidad.'
+    });
+  }
+
+  const ocupados = turnos
+    .filter(t => t.id_medico === Number(id_medico) && t.fecha === fecha && t.estado !== 'CANCELADO')
+    .map(t => t.hora_inicio);
+
+  const disponibilidad = franjasBase.map(hora => ({
+    hora,
+    disponible: !ocupados.includes(hora)
+  }));
+
+  res.status(200).json({ ok: true, data: disponibilidad });
+});
+
+// 3. Registrar un nuevo turno con validación de cruce de horarios
+app.post('/api/turnos', (req, res) => {
+  try {
+    const { cedula, nombres, telefono, id_medico, fecha, hora_inicio, motivo_consulta } = req.body;
+
+    // Validación de campos obligatorios (HTTP 400)
+    if (!cedula || !nombres || !telefono || !id_medico || !fecha || !hora_inicio || !motivo_consulta) {
+      return res.status(400).json({
+        ok: false,
+        mensaje: 'Todos los campos del formulario son obligatorios.'
+      });
+    }
+
+    const medicoExiste = medicos.find(m => m.id_medico === Number(id_medico));
+    if (!medicoExiste) {
+      return res.status(404).json({ ok: false, mensaje: 'El médico seleccionado no existe.' });
+    }
+
+    // Prevención de doble reserva (HTTP 409 Conflict)
+    const conflicto = turnos.some(
+      t =>
+        t.id_medico === Number(id_medico) &&
+        t.fecha === fecha &&
+        t.hora_inicio === hora_inicio &&
+        t.estado !== 'CANCELADO'
+    );
+
+    if (conflicto) {
+      return res.status(409).json({
+        ok: false,
+        mensaje: 'El horario seleccionado ya fue reservado por otro paciente. Elija otra franja.'
+      });
+    }
+
+    const nuevoTurno = {
+      id_turno: turnos.length + 1,
+      cedula: cedula.trim(),
+      nombres: nombres.trim(),
+      telefono: telefono.trim(),
+      id_medico: Number(id_medico),
+      medico_nombre: medicoExiste.nombre,
+      especialidad: medicoExiste.especialidad,
+      consultorio: medicoExiste.consultorio,
+      fecha,
+      hora_inicio,
+      motivo_consulta: motivo_consulta.trim(),
+      estado: 'CONFIRMADO'
+    };
+
+    turnos.push(nuevoTurno);
+    res.status(201).json({
+      ok: true,
+      mensaje: 'Turno agendado correctamente.',
+      data: nuevoTurno
+    });
+  } catch (error) {
+    console.error('Error interno al crear turno:', error);
+    res.status(500).json({
+      ok: false,
+      mensaje: 'Error interno del servidor al procesar la solicitud.'
+    });
+  }
+});
+
+// 4. Listar turnos agendados
+app.get('/api/turnos', (req, res) => {
+  res.status(200).json({ ok: true, data: turnos });
+});
+
+// 5. Cancelar un turno existente
+app.patch('/api/turnos/:id/cancelar', (req, res) => {
+  const turno = turnos.find(t => t.id_turno === Number(req.params.id));
+  if (!turno) {
+    return res.status(404).json({ ok: false, mensaje: 'Turno no encontrado.' });
+  }
+  turno.estado = 'CANCELADO';
+  res.status(200).json({ ok: true, mensaje: 'Turno cancelado correctamente.', data: turno });
+});
+
+app.listen(PORT, () => {
+  console.log(`API Clínica Turnos ejecutándose en http://localhost:${PORT}`);
+});    
